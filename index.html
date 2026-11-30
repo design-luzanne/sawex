@@ -51,6 +51,12 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
 ::view-transition-old(site-header){display:none}
 ::view-transition-new(site-header){animation:none}
 .vr{width:1px;height:32px;background:var(--line);margin:0 var(--s5)}
+.acct{position:relative;display:flex;align-items:center}
+.acct-menu{display:flex;flex-direction:column;position:absolute;right:0;top:calc(100% + 12px);z-index:45;min-width:200px;padding:6px;background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:0 14px 34px rgba(0,0,0,.12),0 2px 6px rgba(0,0,0,.06);opacity:0;visibility:hidden;transform:translateY(-6px) scale(.98);transform-origin:top right;transition:opacity .16s ease,transform .2s cubic-bezier(.2,.8,.2,1),visibility 0s linear .2s}
+.acct.open .acct-menu{opacity:1;visibility:visible;transform:none;transition:opacity .18s ease,transform .26s cubic-bezier(.2,.8,.2,1),visibility 0s}
+.acct-menu a{display:block;white-space:nowrap;padding:12px 14px;border-radius:8px;color:var(--ink);font-size:15px;font-weight:500;text-decoration:none;transition:background .12s}
+.acct-menu a:hover{background:var(--bg)}
+.acct-menu a.on{color:var(--wine);font-weight:600}
 .avatar{width:36px;height:36px;border-radius:50%;background:var(--gold);color:#fff;font-size:16px;font-weight:500;display:grid;place-items:center;border:0;cursor:pointer}
 
 /* ---------- Buttons (one size everywhere) ---------- */
@@ -136,7 +142,7 @@ main{view-transition-name:page}
   .ffab .fcount{display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 7px;border-radius:11px;background:#fff;color:var(--green-dark);font-size:12px;font-weight:700}
   .ffab .fcount[hidden]{display:none}
   .filters.open ~ .ffab{opacity:0;pointer-events:none;transform:translateY(16px)}
-  body.fsheet-open{overflow:hidden}
+  body.fsheet-open{position:fixed;left:0;right:0;width:100%;overflow:hidden}
   .toast{bottom:calc(84px + env(safe-area-inset-bottom,0px))}
 }
 .filters form{display:grid;gap:var(--s4)}
@@ -528,7 +534,10 @@ textarea.fld{height:auto;min-height:96px;padding:var(--s3) var(--s4);border-radi
     <span class="nav-ind" aria-hidden="true"></span>
     <a class="btn-sell" href="#sell">Sell Wine</a>
     <span class="vr" aria-hidden="true"></span>
-    <button class="avatar" type="button" id="avatar" aria-label="Account">W</button>
+    <div class="acct" id="acct">
+      <button class="avatar" type="button" id="avatar" aria-label="Menu" aria-haspopup="true" aria-expanded="false" aria-controls="acctMenu">W</button>
+      <div class="acct-menu" id="acctMenu"><a href="#listings" data-nav-m="listings">Listings</a><a href="#dashboard" data-nav-m="dashboard">My Dashboard</a></div>
+    </div>
   </nav>
 </header>
 
@@ -588,7 +597,13 @@ let filters = {cultivar:[], vintage:[], origin:[], sawis:[], farming:[]};
 let tt;
 function toast(msg){ const t=document.getElementById("toast"); t.textContent=msg; t.classList.add("show"); clearTimeout(tt); tt=setTimeout(()=>t.classList.remove("show"),2400); }
 document.addEventListener("click", e => { if (e.target.closest("[data-soon]")) toast("This page isn’t part of the prototype yet"); });
-document.getElementById("avatar").addEventListener("click", ()=>toast("Account menu isn’t part of the prototype yet"));
+(() => { const acct = document.getElementById("acct"), av = document.getElementById("avatar");
+  const setM = o => { acct.classList.toggle("open", o); av.setAttribute("aria-expanded", String(o)); };
+  av.addEventListener("click", e => { e.stopPropagation(); if (matchMedia("(max-width:720px)").matches) setM(!acct.classList.contains("open")); else toast("Account menu isn’t part of the prototype yet"); });
+  document.addEventListener("click", e => { if (!e.target.closest("#acct")) setM(false); });
+  document.addEventListener("keydown", e => { if (e.key === "Escape" && acct.classList.contains("open")) { setM(false); av.focus(); } });
+  addEventListener("hashchange", () => setM(false));
+})();
 
 /* ---------- Listings view ---------- */
 function viewListings(){
@@ -622,15 +637,18 @@ function viewListings(){
   });
   document.getElementById("fclear").addEventListener("click", clearFilters);
   const fl = app.querySelector(".filters"), tg = document.getElementById("ftoggle");
-  document.body.classList.remove("fsheet-open");
+  document.body.classList.remove("fsheet-open"); document.body.style.top = "";
   const mobile = () => matchMedia("(max-width:860px)").matches;
-  const setOpen = o => { fl.classList.toggle("open", o); tg.setAttribute("aria-expanded", String(o)); document.body.classList.toggle("fsheet-open", o); if (!o) closeAll(); };
+  const lock = on => { const b = document.body;
+    if (on && !b.classList.contains("fsheet-open")) { window.__fy = scrollY; b.style.top = (-scrollY) + "px"; b.classList.add("fsheet-open"); }
+    else if (!on && b.classList.contains("fsheet-open")) { b.classList.remove("fsheet-open"); b.style.top = ""; scrollTo(0, window.__fy || 0); } };
+  const setOpen = o => { fl.classList.toggle("open", o); tg.setAttribute("aria-expanded", String(o)); lock(o); if (!o) closeAll(); };
   tg.addEventListener("click", () => setOpen(true));
   document.getElementById("fclose").addEventListener("click", () => { setOpen(false); tg.focus({preventScroll:true}); });
   document.getElementById("fscrim").addEventListener("click", () => setOpen(false));
   fl.addEventListener("keydown", e => { if (e.key === "Escape" && fl.classList.contains("open") && !fl.querySelector(".select.open")) { setOpen(false); tg.focus({preventScroll:true}); } });
   f.addEventListener("submit", () => { if (mobile()) setOpen(false); });
-  if (!window.__fsh){ window.__fsh = true; addEventListener("hashchange", () => document.body.classList.remove("fsheet-open")); }
+  if (!window.__fsh){ window.__fsh = true; addEventListener("hashchange", () => { document.body.classList.remove("fsheet-open"); document.body.style.top = ""; }); }
   // Keep the floating button above the footer when the page reaches the bottom
   const ftrEl = document.querySelector(".ftr");
   const dockFab = () => { if (!document.body.contains(tg)) { removeEventListener("scroll", dockFab); removeEventListener("resize", dockFab); return; }
@@ -1179,7 +1197,7 @@ function enhanceSelects(root){
     const phText = o => !o.value && sel.multiple && anySel() ? "Clear selection" : o.text;
     const build = () => { ul.innerHTML = [...sel.options].map((o,i) => `<li role="option" data-i="${i}" class="${o.value ? "" : "ph"}" aria-selected="${o.selected && !!o.value}">${esc(phText(o))}</li>`).join(""); };
     const refresh = () => items().forEach((li,j) => { const o = sel.options[j]; li.setAttribute("aria-selected", o.selected && !!o.value); if (!o.value) li.textContent = phText(o); });
-    const setHl = i => { const it = items(); hl = Math.max(0, Math.min(it.length-1, i)); it.forEach((li,j) => li.classList.toggle("hl", j === hl)); if (it[hl]) it[hl].scrollIntoView({block:"nearest"}); };
+    const setHl = i => { const it = items(); hl = Math.max(0, Math.min(it.length-1, i)); it.forEach((li,j) => li.classList.toggle("hl", j === hl)); const li = it[hl]; if (li) { if (li.offsetTop < ul.scrollTop) ul.scrollTop = li.offsetTop - 6; else if (li.offsetTop + li.offsetHeight > ul.scrollTop + ul.clientHeight) ul.scrollTop = li.offsetTop + li.offsetHeight - ul.clientHeight + 6; } };
     const open = () => {
       if (sel.disabled) return;
       closeAll(wrap); build();
@@ -1242,6 +1260,7 @@ function route(){
   window.__last = "#"+h;
   setOrigin("#"+h, prev);
   document.querySelectorAll("[data-nav]").forEach(a => a.classList.toggle("active", a.dataset.nav === h));
+  document.querySelectorAll("[data-nav-m]").forEach(a => { const on = a.dataset.navM === h; a.classList.toggle("on", on); if (on) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
   placeNavInd();
   const render = () => {
     if (h === "sell") viewSell();
